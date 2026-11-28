@@ -1,0 +1,98 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+
+\title{\textbf{Anatomy of Serial Execution Gating: A Forensic Telemetry Reconstruction of Uncaptured Arbitrage and Commissioning Locks in Autonomous Trading Pipelines}}
+\author{
+  \textbf{Axel Domingo Padilla Arriaga} \\
+  Independent Quantitative \& Distributed Systems Research
+}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a post-mortem forensic reconstruction of an autonomous multi-strategy algorithmic trading architecture evaluated across read-only relational telemetry snapshots spanning an eight-week observation window (2026-08-01 through 2026-09-25). The investigation addresses two empirical questions: whether capital losses occurred on-chain and whether active liquidity became locked in smart contracts. Across ten persistent SQLite schemas encompassing over $5.30\times 10^6$ indexed rows---combining market signal scanners, regime filters, execution engines, pre-trade reserve guards, and a contract deployment registry---we observe zero confirmed on-chain principal losses and zero deployed liquidity positions. Every active execution ledger, reserve snapshot, and deployment table reports identically zero deployed capital or uninitialized contract state. Instead, four orthogonal control gates---a persistent dry-run simulation lock, an unpatched Web3 transaction-serialization fault, an unfunded settlement reserve (blocking $12,606/12,606$ settlement verifications), and a $99.87\%$ multifractal statistical veto rate---acted as a series-coupled blocking conjunction. While upstream market monitors continuously identified double-digit annualized perpetual funding rates (up to $27.5\%$) and cross-venue price discrepancies, downstream invariants prevented any live transaction signature or capital deployment throughout the entire observation interval.
+\end{abstract}
+
+\section{System Architecture and Evidence Corpus}
+The audited algorithmic pipeline consists of four decoupled software layers:
+\begin{enumerate}
+    \item \textbf{Market Observation Layer:} Perpetual funding-rate monitors, Base-chain automated market maker (AMM) cross-venue quote monitors, cash-and-carry basis trackers, and Hurst/multifractal regime estimators.
+    \item \textbf{Execution Layer:} Cash-and-carry arbitrage and Hurst-conditioned execution workers coupled with a deterministic synthetic allocation simulator.
+    \item \textbf{Routing and Settlement Guard Layer:} An on-chain execution router paired with a stateful solvency and settlement-coverage guard.
+    \item \textbf{Asset Deployment Registry:} A planned contract metadata ledger tracking tokenized backing and deployment status.
+\end{enumerate}
+
+The empirical corpus derives exclusively from immutable, read-only relational snapshots preserved across the 2026-08-01 to 2026-09-25 window and audited independently via SQLite~3.46, Apache Drill~1.22.0, and Neo4j~5.26. Because one auxiliary storage shard could not be recovered during snapshot extraction, all conclusions are scoped strictly to the ten verified telemetry databases itemized in Table~\ref{tab:forensic_summary}.
+
+\section{Empirical Subsystem Findings}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Quantitative summary across audited relational telemetry tables (2026-08-01 to 2026-09-25). All observed monetary executions are identically zero or simulation-only.}
+\label{tab:forensic_summary}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Pipeline Subsystem} & \textbf{Verified Empirical Observation} & \textbf{Row Count} \\
+\midrule
+Perpetual funding scanner & 997 emitted alerts (\$50 reference unit); peak mean APR $27.5\%$ & 2,701,809 \\
+Cross-venue AMM scanner & 16 arbitrage opportunities (\$0.05--\$9.80 hypothetical); 0 alerts emitted & 1,514,271 \\
+Cash-and-carry basis tracker & Basis snapshots and candidate signal records (non-transactional) & 591,052 \\
+Hurst regime signal scanner & Time-series exponent estimates and discrete regime triggers & 272,167 \\
+Multifractal regime filter & 45,332 rejections vs.\ 60 passes ($99.87\%$ statistical veto rate) & 45,392 \\
+Hurst execution engine & \texttt{equity = 0.0} and \texttt{positions = 0} across 100\% of snapshots; 0 intents & 32,072 \\
+Settlement solvency guard & $12,606/12,606$ checks rejected (zero settlement wallet liquidity) & 12,606 \\
+ & 1 settlement disbursement request rejected (\$32.84 accounting value) & 1 \\
+Cash-and-carry executor & 2,374 intents of \$100 each (\$237,400 notional); 100\% simulation mode & 2,374 \\
+ & Open positions table empty; \texttt{executed = 0} across all records & 0 \\
+On-chain profit router & 2 live-mode swap attempts, both aborted pre-signing (\texttt{gasPrice} error) & 2 \\
+ & Vault and operating reserve balances identically $0.0\text{ BTC}$ & 692 \\
+Tokenization registry & 3 planned asset records (\texttt{status = pending}, null contract/txid); 0 deployed & 3 \\
+Local allocation simulator & Simulated allocation epochs with fixed \texttt{locked\_utxos = 3}, \texttt{edge\_usd = 0.0} & 134,733 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Upstream Market Scanners}
+Between 2026-08-03 and 2026-09-13, the perpetual funding monitor recorded $2,700,812$ hourly observations and generated $997$ threshold alerts (e.g., mean APR of $27.5\%$ on XMR, $23.3\%$ on PONS, and $12.2\%$ on NEAR, normalized to a fixed $\$50$ reference sizing). Concurrently, the cross-venue decentralized exchange scanner logged $1,514,255$ quote states across Base liquidity pairs (USDC/WETH, USDC/cbBTC, USDC/AERO), identifying $16$ theoretical arbitrage windows between $\$0.05$ and $\$9.80$; however, every row recorded \texttt{alerted = 0}, confirming that downstream dispatch remained suppressed. Similarly, the multifractal spectral estimator evaluated $45,392$ windows and rejected $45,332$ ($99.87\%$) due to spectral width thresholds exceeding $0.45$, forwarding only $60$ candidates.
+
+\subsection{Execution Engines, Router Faults, and Solvency Gating}
+Telemetry across the execution tier establishes complete transactional inactivity:
+\begin{itemize}
+    \item \textbf{Cash-and-Carry Simulation Lock:} The cash-and-carry executor generated $2,374$ balanced leg intents ($1,301$ open, $1,073$ close) at $\$100$ nominal size, totaling $\$237,400$ in synthetic volume. Every record reported simulation mode with \texttt{executed = 0} because the production activation variable remained unset; the companion \texttt{positions} relation contains zero rows.
+    \item \textbf{Hurst Executor Quiescence:} Across $32,072$ periodic equity snapshots recorded from 2026-08-02 to 2026-09-25, account equity remained identically $0.0$ with zero active positions, zero intents, and zero cooldown triggers.
+    \item \textbf{Pre-Signing Serialization Fault:} On 2026-08-03, the profit router initiated the only two live execution attempts in the entire trace. Both aborted prior to cryptographic signature generation with a Python Web3 parameter exception (\texttt{TypeError: Unknown kwargs: ['gasPrice']}), leaving transaction nonces untouched. Across $692$ reserve checkpoints, aggregated BTC balances remained identically $0.0$.
+    \item \textbf{Zero-Reserve Settlement Guard:} The pre-disbursement solvency guard rejected $12,606$ consecutive settlement checks due to zero available balance in the settlement wallet, including the single formal payout request valued at $\$32.835$ ($100$ internal accounting token units).
+    \item \textbf{Uninitialized Asset Registry and Local Allocator:} Inspection of the asset deployment schema confirms three pending contract definitions lacking both deployed contract addresses and deployment transaction identifiers, alongside zero rows in the deployment log. Accompanying backing metadata reflects static local valuation entries without on-chain provenance. In parallel, a local combinatorial allocation routine executed $134,733$ discrete epochs through 2026-09-25 under constant synthetic locking bounds (\texttt{locked\_utxos = 3}) and identically zero realized spread (\texttt{edge\_usd = 0.0}).
+\end{itemize}
+
+\section{Causal Model: Series-Coupled Commissioning Failure}
+Let binary gate states $G_1, G_2, G_3, G_4 \in \{0,1\}$ denote live-flag assertion, valid Web3 transaction construction, non-zero settlement liquidity, and statistical regime pass, respectively. Actual on-chain capital deployment occurs if and only if
+\begin{equation}
+    P(\text{deploy}) = \prod_{i=1}^{4} G_i = 1.
+\end{equation}
+Forensic reconstruction establishes that from inception on 2026-08-01 through telemetry termination on 2026-09-25, $G_1 = 0$ (simulation configuration enforced), $G_2 = 0$ (legacy \texttt{gasPrice} keyword incompatibility in the execution router), $G_3 = 0$ ($100\%$ zero-liquidity guard blocks), and $\mathbb{E}[G_4] = 1.32 \times 10^{-3}$ ($99.87\%$ statistical veto). Because each gate acts in strict logical series, any single closed condition sufficed to prevent capital movement; observed simultaneously, they formed an impenetrable barrier between alpha detection and settlement.
+
+\section{Chronological Synthesis and Verdict}
+The timeline separates cleanly into four phases: (1) initialization of live market monitors alongside simulation-locked executors on 2026-08-01; (2) the isolated failure of two live router swap calls on 2026-08-03 coinciding with the start of high-volume funding ingestion; (3) continuous six-week divergence between signal discovery and zero-execution guard logging through 2026-09-13; and (4) quiet heartbeat telemetry with zero equity until backup capture on 2026-09-25.
+
+\begin{itemize}
+    \item \textbf{On-Chain Principal Loss:} \emph{Not evidenced.} No transaction passed signing in any inspected execution ledger, eliminating the hypothesis of an on-chain exploit or execution slippage loss within the covered schemas.
+    \item \textbf{Locked Liquidity:} \emph{Structurally undeployed.} Zero settlement capital was provisioned to the settlement address or deployed into smart contracts across the eight-week audit period.
+    \item \textbf{Economic Cost:} The realized failure mode is strictly \emph{missed opportunity cost caused by a multi-layer commissioning oversight}, wherein observational pipelines operated at production scale while downstream execution invariants remained uncommissioned.
+\end{itemize}
+
+\section{Methodological Scope and Limitations}
+This reconstruction relies exclusively on quantitative row invariants observed across the ten verified read-only SQLite databases. Because one external telemetry shard remained unavailable during forensic acquisition, the zero-loss finding is formally conditioned on the verified execution schemas analyzed herein. No simulated notional metrics or self-declared off-chain backing records are treated as realized on-chain value.
+
+\section*{Reproducibility and Code Availability}
+A deterministic synthetic SQLite schema fixture, standalone SQL invariant audit suite, and Python series-gating verifier reproducing all four gate conditions without exposing production databases or operational credentials are publicly available at \url{https://github.com/deliciosoradha/serial-gating-forensic-verifier}.
+
+\end{document}
